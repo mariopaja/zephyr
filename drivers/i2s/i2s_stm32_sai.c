@@ -43,6 +43,10 @@ static const uint32_t sai_fifo_threshold[] = {
 /* SAI FIFO depth in words */
 #define SAI_FIFO_DEPTH 8U
 
+/* Maximum frame length in bits, and maximum number of slots per frame */
+#define SAI_FRAME_LENGTH_MAX 256U
+#define SAI_SLOT_NUMBER_MAX  16U
+
 struct queue_item {
 	void *buffer;
 	size_t size;
@@ -736,53 +740,68 @@ static int stm32_sai_sub_word_conf(struct stream *stream, uint8_t *word_size)
 	return 0;
 }
 
-static int stm32_sai_sub_channels_conf(struct stream *stream, SAI_HandleTypeDef *hsai)
+/*
+ * Select the protocol and the number of slots per frame. The I2S, left and right
+ * justified formats carry one or two channels in a two-slot frame. The PCM
+ * formats carry 1, 2, 4, 8 or 16 channels, one per slot (TDM).
+ */
+static int stm32_sai_sub_frame_conf(struct stream *stream, SAI_HandleTypeDef *hsai,
+				    uint8_t *protocol, uint8_t *nbslot)
 {
-	switch (stream->i2s_cfg.channels) {
-	case 1:
-		hsai->Init.MonoStereoMode = SAI_MONOMODE;
-		LOG_DBG("SAI_MONOMODE");
-		break;
-	case 2:
-		hsai->Init.MonoStereoMode = SAI_STEREOMODE;
-		LOG_DBG("SAI_STEREOMODE");
-		break;
-	default:
-		LOG_ERR("NOT VALID CHANNEL NUMBER %u", stream->i2s_cfg.channels);
-		stream->state = I2S_STATE_NOT_READY;
-		return -EINVAL;
-	}
+	const struct i2s_config *cfg = &stream->i2s_cfg;
+	uint8_t max_channels = 2U;
+	uint32_t frame_length;
 
-	return 0;
-}
-
-static int stm32_sai_sub_protocol_get(const struct stream *stream, uint8_t *protocol)
-{
-	if ((stream->i2s_cfg.format & I2S_FMT_DATA_ORDER_LSB) ||
-	    (stream->i2s_cfg.format & I2S_FMT_BIT_CLK_INV) ||
-	    (stream->i2s_cfg.format & I2S_FMT_FRAME_CLK_INV)) {
+	if ((cfg->format & I2S_FMT_DATA_ORDER_LSB) || (cfg->format & I2S_FMT_BIT_CLK_INV) ||
+	    (cfg->format & I2S_FMT_FRAME_CLK_INV)) {
 		LOG_ERR("Unsupported stream format");
 		return -EINVAL;
 	}
 
-	switch (stream->i2s_cfg.format & I2S_FMT_DATA_FORMAT_MASK) {
+	switch (cfg->format & I2S_FMT_DATA_FORMAT_MASK) {
 	case I2S_FMT_DATA_FORMAT_I2S:
 		*protocol = SAI_I2S_STANDARD;
 		break;
 	case I2S_FMT_DATA_FORMAT_LEFT_JUSTIFIED:
 		*protocol = SAI_I2S_MSBJUSTIFIED;
 		break;
-	case I2S_FMT_DATA_FORMAT_PCM_SHORT:
-		*protocol = SAI_PCM_SHORT;
-		break;
-	case I2S_FMT_DATA_FORMAT_PCM_LONG:
-		*protocol = SAI_PCM_LONG;
-		break;
 	case I2S_FMT_DATA_FORMAT_RIGHT_JUSTIFIED:
 		*protocol = SAI_I2S_LSBJUSTIFIED;
 		break;
+	case I2S_FMT_DATA_FORMAT_PCM_SHORT:
+		*protocol = SAI_PCM_SHORT;
+		max_channels = SAI_SLOT_NUMBER_MAX;
+		break;
+	case I2S_FMT_DATA_FORMAT_PCM_LONG:
+		*protocol = SAI_PCM_LONG;
+		max_channels = SAI_SLOT_NUMBER_MAX;
+		break;
 	default:
 		LOG_ERR("Unsupported I2S data format");
+		return -EINVAL;
+	}
+
+	if (!IS_POWER_OF_TWO(cfg->channels) || (cfg->channels > max_channels)) {
+		LOG_ERR("Invalid number of channels %u", cfg->channels);
+		stream->state = I2S_STATE_NOT_READY;
+		return -EINVAL;
+	}
+
+	/* One or two channels keep the two-slot frame, in mono or stereo mode */
+	if (cfg->channels == 1U) {
+		hsai->Init.MonoStereoMode = SAI_MONOMODE;
+		*nbslot = 2U;
+	} else {
+		hsai->Init.MonoStereoMode = SAI_STEREOMODE;
+		*nbslot = cfg->channels;
+	}
+
+	/* 24 and 32-bit words use 32-bit slots */
+	frame_length = ((cfg->word_size == 16U) ? 16U : 32U) * *nbslot;
+	if (frame_length > SAI_FRAME_LENGTH_MAX) {
+		LOG_ERR("%u slots of %u bits exceed the %u-bit frame", *nbslot, cfg->word_size,
+			SAI_FRAME_LENGTH_MAX);
+		stream->state = I2S_STATE_NOT_READY;
 		return -EINVAL;
 	}
 
@@ -810,10 +829,15 @@ static void stm32_sai_sub_controller_enable(const struct device *dev)
 	if (stream->dir == I2S_DIR_TX) {
 		/* Prime the FIFO with a silent frame so the controller
 		 * actually starts clocking out frames. A whole frame keeps
-		 * the following data aligned on the first slot.
+		 * the following data aligned on the first slot. A frame that
+		 * does not fit in the FIFO is not primed: transmission resumes
+		 * from an underrun on the slot where it stopped, so part of a
+		 * frame would shift the data.
 		 */
-		for (uint8_t i = 0U; i < stream->i2s_cfg.channels; i++) {
-			stm32_reg_write(&hsai->Instance->DR, 0U);
+		if (stream->i2s_cfg.channels <= SAI_FIFO_DEPTH) {
+			for (uint8_t i = 0U; i < stream->i2s_cfg.channels; i++) {
+				stm32_reg_write(&hsai->Instance->DR, 0U);
+			}
 		}
 	} else {
 		/* Discard whatever's in DR to clear FIFO state
@@ -834,6 +858,7 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 	SAI_HandleTypeDef *hsai = &sub_data->hsai;
 	uint8_t protocol;
 	uint8_t word_size;
+	uint8_t nbslot;
 	int ret;
 
 	if (stream->state != I2S_STATE_NOT_READY && stream->state != I2S_STATE_READY) {
@@ -892,18 +917,13 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		return ret;
 	}
 
-	ret = stm32_sai_sub_channels_conf(stream, hsai);
-	if (ret < 0) {
-		return ret;
-	}
-
 	if (stream->i2s_cfg.options & I2S_OPT_PINGPONG) {
 		LOG_ERR("Ping-pong mode not supported");
 		stream->state = I2S_STATE_NOT_READY;
 		return -ENOTSUP;
 	}
 
-	ret = stm32_sai_sub_protocol_get(stream, &protocol);
+	ret = stm32_sai_sub_frame_conf(stream, hsai, &protocol, &nbslot);
 	if (ret < 0) {
 		return ret;
 	}
@@ -912,7 +932,7 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		(dir == I2S_DIR_TX) ? MEMORY_TO_PERIPHERAL : PERIPHERAL_TO_MEMORY;
 
 	/* Initialize SAI peripheral */
-	if (HAL_SAI_InitProtocol(hsai, protocol, word_size, 2) != HAL_OK) {
+	if (HAL_SAI_InitProtocol(hsai, protocol, word_size, nbslot) != HAL_OK) {
 		LOG_ERR("HAL_SAI_InitProtocol: <FAILED>");
 		return -EIO;
 	}
