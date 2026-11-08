@@ -597,56 +597,13 @@ static int stm32_sai_sub_f4_clk_src_conf(const struct device *dev)
 }
 #endif /* CONFIG_SOC_SERIES_STM32F4X */
 
-static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
-				   const struct i2s_config *i2s_cfg)
+/* Select the audio mode and the synchronization from the direction and the clock roles */
+static int stm32_sai_sub_mode_conf(const struct device *dev, enum i2s_dir dir)
 {
 	const struct stm32_sai_sub_cfg *const sub_cfg = dev->config;
 	struct stm32_sai_sub_data *const sub_data = dev->data;
 	struct stream *stream = &sub_data->stream;
 	SAI_HandleTypeDef *hsai = &sub_data->hsai;
-	uint8_t protocol;
-	uint8_t word_size;
-
-	if (stream->state != I2S_STATE_NOT_READY && stream->state != I2S_STATE_READY) {
-		LOG_ERR("Invalid state: %d", (int)stream->state);
-		return -EINVAL;
-	}
-
-	if (dir != I2S_DIR_RX && dir != I2S_DIR_TX) {
-		LOG_ERR("Either RX or TX direction must be selected");
-		return -EINVAL;
-	}
-
-	if ((dir == I2S_DIR_RX && sub_cfg->tx_only) || (dir == I2S_DIR_TX && sub_cfg->rx_only)) {
-		LOG_ERR("Direction %d not allowed by dma-names", (int)dir);
-		return -EINVAL;
-	}
-
-	/* Blocks queued for the other direction cannot be reused: free them to their slab */
-	if (stream->state == I2S_STATE_READY && dir != stream->dir) {
-		stream->queue_drop(dev);
-		stream->state = I2S_STATE_NOT_READY;
-	}
-
-	memcpy(&stream->i2s_cfg, i2s_cfg, sizeof(struct i2s_config));
-
-	stream->master = true;
-	if (i2s_cfg->options & I2S_OPT_FRAME_CLK_TARGET ||
-	    i2s_cfg->options & I2S_OPT_BIT_CLK_TARGET) {
-		stream->master = false;
-	}
-
-#if defined(CONFIG_SOC_SERIES_STM32F4X)
-	int err;
-
-	/* ON F4x, the HAL modifies the RCC to set the source clock, so it is necessary to define
-	 * the ClockSource Init parameter.
-	 */
-	err = stm32_sai_sub_f4_clk_src_conf(dev);
-	if (err != 0) {
-		return err;
-	}
-#endif /* CONFIG_SOC_SERIES_STM32F4X */
 
 	hsai->Init.Synchro = SAI_ASYNCHRONOUS;
 
@@ -675,9 +632,18 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		}
 	}
 
+	return 0;
+}
+
+static void stm32_sai_sub_mclk_conf(const struct device *dev)
+{
+	const struct stm32_sai_sub_cfg *const sub_cfg = dev->config;
+	struct stm32_sai_sub_data *const sub_data = dev->data;
+	SAI_HandleTypeDef *hsai = &sub_data->hsai;
+
 	/* MckOutput is not supported by all MCU series */
 #if defined(SAI_MCK_OUTPUT_ENABLE)
-	if (sub_cfg->mclk_enable && stream->master) {
+	if (sub_cfg->mclk_enable && sub_data->stream.master) {
 		hsai->Init.MckOutput = SAI_MCK_OUTPUT_ENABLE;
 	} else {
 		hsai->Init.MckOutput = SAI_MCK_OUTPUT_DISABLE;
@@ -698,8 +664,10 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		}
 #endif
 	}
+}
 
-	/* AudioFrequency */
+static int stm32_sai_sub_freq_conf(struct stream *stream, SAI_HandleTypeDef *hsai)
+{
 	switch (stream->i2s_cfg.frame_clk_freq) {
 	case 192000U:
 		hsai->Init.AudioFrequency = SAI_AUDIO_FREQUENCY_192K;
@@ -734,18 +702,23 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		return -EINVAL;
 	}
 
-	/* WordSize */
+	return 0;
+}
+
+/* Select the SAI data size, and the matching DMA transfer width */
+static int stm32_sai_sub_word_conf(struct stream *stream, uint8_t *word_size)
+{
 	switch (stream->i2s_cfg.word_size) {
 	case 16:
-		word_size = SAI_PROTOCOL_DATASIZE_16BIT;
+		*word_size = SAI_PROTOCOL_DATASIZE_16BIT;
 		stream->dma_src_size = 2;
 		break;
 	case 24:
-		word_size = SAI_PROTOCOL_DATASIZE_24BIT;
+		*word_size = SAI_PROTOCOL_DATASIZE_24BIT;
 		stream->dma_src_size = 4;
 		break;
 	case 32:
-		word_size = SAI_PROTOCOL_DATASIZE_32BIT;
+		*word_size = SAI_PROTOCOL_DATASIZE_32BIT;
 		stream->dma_src_size = 4;
 		break;
 	default:
@@ -754,16 +727,17 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		return -EINVAL;
 	}
 
-	stream->dma_cfg.channel_direction =
-		(dir == I2S_DIR_TX) ? MEMORY_TO_PERIPHERAL : PERIPHERAL_TO_MEMORY;
-
 	/* DMA transfers match the SAI data register access width */
 	stream->dma_cfg.source_data_size = stream->dma_src_size;
 	stream->dma_cfg.dest_data_size = stream->dma_src_size;
 	stream->dma_cfg.source_burst_length = stream->dma_src_size;
 	stream->dma_cfg.dest_burst_length = stream->dma_src_size;
 
-	/* MonoStereoMode */
+	return 0;
+}
+
+static int stm32_sai_sub_channels_conf(struct stream *stream, SAI_HandleTypeDef *hsai)
+{
 	switch (stream->i2s_cfg.channels) {
 	case 1:
 		hsai->Init.MonoStereoMode = SAI_MONOMODE;
@@ -779,12 +753,11 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 		return -EINVAL;
 	}
 
-	if (stream->i2s_cfg.options & I2S_OPT_PINGPONG) {
-		LOG_ERR("Ping-pong mode not supported");
-		stream->state = I2S_STATE_NOT_READY;
-		return -ENOTSUP;
-	}
+	return 0;
+}
 
+static int stm32_sai_sub_protocol_get(const struct stream *stream, uint8_t *protocol)
+{
 	if ((stream->i2s_cfg.format & I2S_FMT_DATA_ORDER_LSB) ||
 	    (stream->i2s_cfg.format & I2S_FMT_BIT_CLK_INV) ||
 	    (stream->i2s_cfg.format & I2S_FMT_FRAME_CLK_INV)) {
@@ -794,24 +767,149 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 
 	switch (stream->i2s_cfg.format & I2S_FMT_DATA_FORMAT_MASK) {
 	case I2S_FMT_DATA_FORMAT_I2S:
-		protocol = SAI_I2S_STANDARD;
+		*protocol = SAI_I2S_STANDARD;
 		break;
 	case I2S_FMT_DATA_FORMAT_LEFT_JUSTIFIED:
-		protocol = SAI_I2S_MSBJUSTIFIED;
+		*protocol = SAI_I2S_MSBJUSTIFIED;
 		break;
 	case I2S_FMT_DATA_FORMAT_PCM_SHORT:
-		protocol = SAI_PCM_SHORT;
+		*protocol = SAI_PCM_SHORT;
 		break;
 	case I2S_FMT_DATA_FORMAT_PCM_LONG:
-		protocol = SAI_PCM_LONG;
+		*protocol = SAI_PCM_LONG;
 		break;
 	case I2S_FMT_DATA_FORMAT_RIGHT_JUSTIFIED:
-		protocol = SAI_I2S_LSBJUSTIFIED;
+		*protocol = SAI_I2S_LSBJUSTIFIED;
 		break;
 	default:
 		LOG_ERR("Unsupported I2S data format");
 		return -EINVAL;
 	}
+
+	return 0;
+}
+
+/*
+ * Enable an asynchronous controller with a free-running bit clock now, so
+ * that its clocks run before START and a synchronous sub-block can use them.
+ * A target provides no clocks: it is enabled on START.
+ */
+static void stm32_sai_sub_controller_enable(const struct device *dev)
+{
+	struct stm32_sai_sub_data *const sub_data = dev->data;
+	struct stream *stream = &sub_data->stream;
+	SAI_HandleTypeDef *hsai = &sub_data->hsai;
+
+	if (((stream->i2s_cfg.options & I2S_OPT_BIT_CLK_GATED) != 0) ||
+	    (hsai->Init.Synchro == SAI_SYNCHRONOUS) || !stream->master) {
+		return;
+	}
+
+	stm32_reg_set_bits(&hsai->Instance->CR1, SAI_xCR1_SAIEN);
+
+	if (stream->dir == I2S_DIR_TX) {
+		/* Prime the FIFO with a silent frame so the controller
+		 * actually starts clocking out frames. A whole frame keeps
+		 * the following data aligned on the first slot.
+		 */
+		for (uint8_t i = 0U; i < stream->i2s_cfg.channels; i++) {
+			stm32_reg_write(&hsai->Instance->DR, 0U);
+		}
+	} else {
+		/* Discard whatever's in DR to clear FIFO state
+		 * before the real DMA-driven reads begin.
+		 */
+		(void)stm32_reg_read(&hsai->Instance->DR);
+	}
+
+	LOG_DBG("SAI Enabled");
+}
+
+static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
+				   const struct i2s_config *i2s_cfg)
+{
+	const struct stm32_sai_sub_cfg *const sub_cfg = dev->config;
+	struct stm32_sai_sub_data *const sub_data = dev->data;
+	struct stream *stream = &sub_data->stream;
+	SAI_HandleTypeDef *hsai = &sub_data->hsai;
+	uint8_t protocol;
+	uint8_t word_size;
+	int ret;
+
+	if (stream->state != I2S_STATE_NOT_READY && stream->state != I2S_STATE_READY) {
+		LOG_ERR("Invalid state: %d", (int)stream->state);
+		return -EINVAL;
+	}
+
+	if (dir != I2S_DIR_RX && dir != I2S_DIR_TX) {
+		LOG_ERR("Either RX or TX direction must be selected");
+		return -EINVAL;
+	}
+
+	if ((dir == I2S_DIR_RX && sub_cfg->tx_only) || (dir == I2S_DIR_TX && sub_cfg->rx_only)) {
+		LOG_ERR("Direction %d not allowed by dma-names", (int)dir);
+		return -EINVAL;
+	}
+
+	/* Blocks queued for the other direction cannot be reused: free them to their slab */
+	if (stream->state == I2S_STATE_READY && dir != stream->dir) {
+		stream->queue_drop(dev);
+		stream->state = I2S_STATE_NOT_READY;
+	}
+
+	memcpy(&stream->i2s_cfg, i2s_cfg, sizeof(struct i2s_config));
+
+	stream->master = true;
+	if (i2s_cfg->options & I2S_OPT_FRAME_CLK_TARGET ||
+	    i2s_cfg->options & I2S_OPT_BIT_CLK_TARGET) {
+		stream->master = false;
+	}
+
+#if defined(CONFIG_SOC_SERIES_STM32F4X)
+	/* ON F4x, the HAL modifies the RCC to set the source clock, so it is necessary to define
+	 * the ClockSource Init parameter.
+	 */
+	ret = stm32_sai_sub_f4_clk_src_conf(dev);
+	if (ret != 0) {
+		return ret;
+	}
+#endif /* CONFIG_SOC_SERIES_STM32F4X */
+
+	ret = stm32_sai_sub_mode_conf(dev, dir);
+	if (ret < 0) {
+		return ret;
+	}
+
+	stm32_sai_sub_mclk_conf(dev);
+
+	ret = stm32_sai_sub_freq_conf(stream, hsai);
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = stm32_sai_sub_word_conf(stream, &word_size);
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = stm32_sai_sub_channels_conf(stream, hsai);
+	if (ret < 0) {
+		return ret;
+	}
+
+	if (stream->i2s_cfg.options & I2S_OPT_PINGPONG) {
+		LOG_ERR("Ping-pong mode not supported");
+		stream->state = I2S_STATE_NOT_READY;
+		return -ENOTSUP;
+	}
+
+	ret = stm32_sai_sub_protocol_get(stream, &protocol);
+	if (ret < 0) {
+		return ret;
+	}
+
+	stream->dma_cfg.channel_direction =
+		(dir == I2S_DIR_TX) ? MEMORY_TO_PERIPHERAL : PERIPHERAL_TO_MEMORY;
 
 	/* Initialize SAI peripheral */
 	if (HAL_SAI_InitProtocol(hsai, protocol, word_size, 2) != HAL_OK) {
@@ -834,33 +932,7 @@ static int stm32_sai_sub_conf(const struct device *dev, enum i2s_dir dir,
 	stream->dir = dir;
 	stream->state = I2S_STATE_READY;
 
-	/*
-	 * Enable an asynchronous controller with a free-running bit clock now, so
-	 * that its clocks run before START and a synchronous sub-block can use them.
-	 * A target provides no clocks: it is enabled on START.
-	 */
-	if (((i2s_cfg->options & I2S_OPT_BIT_CLK_GATED) == 0) &&
-	    hsai->Init.Synchro != SAI_SYNCHRONOUS && stream->master) {
-
-		stm32_reg_set_bits(&hsai->Instance->CR1, SAI_xCR1_SAIEN);
-
-		if (dir == I2S_DIR_TX) {
-			/* Prime the FIFO with a silent frame so the controller
-			 * actually starts clocking out frames. A whole frame keeps
-			 * the following data aligned on the first slot.
-			 */
-			for (uint8_t i = 0U; i < stream->i2s_cfg.channels; i++) {
-				stm32_reg_write(&hsai->Instance->DR, 0U);
-			}
-		} else {
-			/* Discard whatever's in DR to clear FIFO state
-			 * before the real DMA-driven reads begin.
-			 */
-			(void)stm32_reg_read(&hsai->Instance->DR);
-		}
-
-		LOG_DBG("SAI Enabled");
-	}
+	stm32_sai_sub_controller_enable(dev);
 
 	return 0;
 }
