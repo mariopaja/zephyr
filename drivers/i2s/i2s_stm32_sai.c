@@ -743,7 +743,7 @@ static int stm32_sai_sub_word_conf(struct stream *stream, uint8_t *word_size)
 /*
  * Select the protocol and the number of slots per frame. The I2S, left and right
  * justified formats carry one or two channels in a two-slot frame. The PCM
- * formats carry 1, 2, 4, 8 or 16 channels, one per slot (TDM).
+ * formats carry up to 16 channels, one per slot (TDM).
  */
 static int stm32_sai_sub_frame_conf(struct stream *stream, SAI_HandleTypeDef *hsai,
 				    uint8_t *protocol, uint8_t *nbslot)
@@ -781,7 +781,7 @@ static int stm32_sai_sub_frame_conf(struct stream *stream, SAI_HandleTypeDef *hs
 		return -EINVAL;
 	}
 
-	if (!IS_POWER_OF_TWO(cfg->channels) || (cfg->channels > max_channels)) {
+	if ((cfg->channels == 0U) || (cfg->channels > max_channels)) {
 		LOG_ERR("Invalid number of channels %u", cfg->channels);
 		stream->state = I2S_STATE_NOT_READY;
 		return -EINVAL;
@@ -801,6 +801,14 @@ static int stm32_sai_sub_frame_conf(struct stream *stream, SAI_HandleTypeDef *hs
 	if (frame_length > SAI_FRAME_LENGTH_MAX) {
 		LOG_ERR("%u slots of %u bits exceed the %u-bit frame", *nbslot, cfg->word_size,
 			SAI_FRAME_LENGTH_MAX);
+		stream->state = I2S_STATE_NOT_READY;
+		return -EINVAL;
+	}
+
+	/* A controller dividing MCLK needs a power-of-two frame length */
+	if (stream->master && (hsai->Init.NoDivider == SAI_MASTERDIVIDER_ENABLE) &&
+	    !IS_POWER_OF_TWO(frame_length)) {
+		LOG_ERR("%u-bit frame requires mclk-divider \"no-div\"", frame_length);
 		stream->state = I2S_STATE_NOT_READY;
 		return -EINVAL;
 	}

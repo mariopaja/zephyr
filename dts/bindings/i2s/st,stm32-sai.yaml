@@ -91,6 +91,10 @@ child-binding:
 
         When div-256 is present OSR is set to 0.
         When div-512 is present OSR is set to 1.
+
+        With div-256 or div-512, a clock controller needs a frame length
+        that is a power of two. A TDM frame with a number of slots that is
+        not a power of two, such as 6 slots of 16 bits, needs no-div.
       enum:
         - "no-div"
         - "div-256"
