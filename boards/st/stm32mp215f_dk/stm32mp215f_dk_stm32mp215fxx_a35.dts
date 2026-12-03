@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 Mario Paja
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+#include <st/mp2/stm32mp215_a35.dtsi>
+#include <st/mp2/stm32mp215fanx-pinctrl.dtsi>
+
+/ {
+	compatible = "st,stm32mp215f-dk", "st,stm32mp215";
+	model = "STMicroelectronics STM32MP215F-DK board (Cortex-A35)";
+
+	chosen {
+		zephyr,console = &usart2;
+		zephyr,sram = &ddr;
+	};
+
+	/* TF-A BL31 jumps here as BL33, in place of U-Boot */
+	ddr: memory@84000000 {
+		device_type = "memory";
+		reg = <0x84000000 DT_SIZE_M(32)>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		orange_led_3: led_3 {
+			gpios = <&gpioh 12 GPIO_ACTIVE_HIGH>;
+			label = "LD3";
+		};
+	};
+
+	aliases {
+		led0 = &orange_led_3;
+	};
+};
+
+/* Same console as TF-A (stm32mp215f-dk.dts, usart2_pins_a) */
+&usart2 {
+	pinctrl-0 = <&usart2_tx_pa4 &usart2_rx_pa8>;
+	pinctrl-names = "default";
+	current-speed = <115200>;
+	status = "okay";
+};
+
+/* Clocks are set up by TF-A; Zephyr only gates peripherals */
+&rcc {
+	clock-frequency = <DT_FREQ_M(1500)>;
+};
