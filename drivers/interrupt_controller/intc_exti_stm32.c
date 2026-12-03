@@ -260,7 +260,9 @@ static void stm32_exti_select_line_trigger(uint32_t line_num, uint32_t line,
  */
 static void stm32_exti_enable_event(uint32_t line_num, uint32_t line)
 {
+#if !defined(CONFIG_CPU_CORTEX_A35) /* MP2 A35 (EXTI C1) has no event mask */
 	EXTI_FN_HANDLER(EXTI_ENABLE_EVENT, line_num, line);
+#endif
 }
 
 /**
@@ -271,7 +273,9 @@ static void stm32_exti_enable_event(uint32_t line_num, uint32_t line)
  */
 static void stm32_exti_disable_event(uint32_t line_num, uint32_t line)
 {
+#if !defined(CONFIG_CPU_CORTEX_A35) /* MP2 A35 (EXTI C1) has no event mask */
 	EXTI_FN_HANDLER(EXTI_DISABLE_EVENT, line_num, line);
+#endif
 }
 
 /**

@@ -222,20 +222,20 @@ void stm32_gpio_intc_select_line_trigger(stm32_gpio_irq_line_t line, uint32_t tr
 	switch (trg) {
 #if defined(CONFIG_SOC_SERIES_STM32MP2X)
 	case STM32_GPIO_IRQ_TRIG_NONE:
-		LL_EXTI_DisableRisingTrig_0_31(EXTI2, line);
-		LL_EXTI_DisableFallingTrig_0_31(EXTI2, line);
+		LL_EXTI_DisableRisingTrig_0_31(EXTI_LL_INST line);
+		LL_EXTI_DisableFallingTrig_0_31(EXTI_LL_INST line);
 		break;
 	case STM32_GPIO_IRQ_TRIG_RISING:
-		LL_EXTI_EnableRisingTrig_0_31(EXTI2, line);
-		LL_EXTI_DisableFallingTrig_0_31(EXTI2, line);
+		LL_EXTI_EnableRisingTrig_0_31(EXTI_LL_INST line);
+		LL_EXTI_DisableFallingTrig_0_31(EXTI_LL_INST line);
 		break;
 	case STM32_GPIO_IRQ_TRIG_FALLING:
-		LL_EXTI_EnableFallingTrig_0_31(EXTI2, line);
-		LL_EXTI_DisableRisingTrig_0_31(EXTI2, line);
+		LL_EXTI_EnableFallingTrig_0_31(EXTI_LL_INST line);
+		LL_EXTI_DisableRisingTrig_0_31(EXTI_LL_INST line);
 		break;
 	case STM32_GPIO_IRQ_TRIG_BOTH:
-		LL_EXTI_EnableRisingTrig_0_31(EXTI2, line);
-		LL_EXTI_EnableFallingTrig_0_31(EXTI2, line);
+		LL_EXTI_EnableRisingTrig_0_31(EXTI_LL_INST line);
+		LL_EXTI_EnableFallingTrig_0_31(EXTI_LL_INST line);
 		break;
 #else /* CONFIG_SOC_SERIES_STM32MP2X */
 	case STM32_GPIO_IRQ_TRIG_NONE:
