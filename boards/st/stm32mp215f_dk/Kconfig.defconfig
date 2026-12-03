@@ -1,0 +1,14 @@
+# Copyright (c) 2026 morp.ing
+# Copyright (c) 2026 Mario Paja
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_STM32MP215F_DK_STM32MP215FXX_A35
+
+if NETWORKING
+
+configdefault ETH_DRIVER
+	default y
+
+endif # NETWORKING
+
+endif # BOARD_STM32MP215F_DK_STM32MP215FXX_A35
