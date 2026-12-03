@@ -600,7 +600,7 @@ static void eth_stm32_update_dma_error(struct eth_stm32_hal_dev_data *dev_data, 
 static void eth_stm32_update_rx_error_details(ETH_HandleTypeDef *heth,
 					      struct eth_stm32_hal_dev_data *dev_data)
 {
-#if DT_HAS_COMPAT_STATUS_OKAY(st_stm32mp13_ethernet)
+#if DT_HAS_COMPAT_STATUS_OKAY(st_stm32mp13_ethernet) || DT_HAS_COMPAT_STATUS_OKAY(st_stm32mp2_ethernet)
 	dev_data->stats.error_details.rx_crc_errors = heth->Instance->MMCRXCRCEPR;
 	dev_data->stats.error_details.rx_align_errors = heth->Instance->MMCRXAEPR;
 #elif DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7_ethernet)
@@ -695,6 +695,17 @@ int eth_stm32_hal_init(const struct device *dev)
 			    DT_REG_ADDR(ETH_DMA_REGION),
 			    DT_REG_SIZE(ETH_DMA_REGION),
 			    K_MEM_PERM_RW | K_MEM_DIRECT_MAP | K_MEM_ARM_NORMAL_NC);
+#endif
+
+#if DT_HAS_COMPAT_STATUS_OKAY(st_stm32mp2_ethernet)
+	/* The HAL keeps DMA addresses in 32-bit fields: all DMA memory must be below 4 GiB */
+	BUILD_ASSERT((uint64_t)DT_REG_ADDR(DT_CHOSEN(zephyr_sram)) +
+		     DT_REG_SIZE(DT_CHOSEN(zephyr_sram)) <= BIT64(32));
+	BUILD_ASSERT(DT_INST_REG_ADDR(0) == ETH1_BASE, "only ETH1 is supported");
+	/* RMII reference clock from RCC instead of the ETH_REF_CLK pin */
+	if (DT_INST_PROP(0, st_ext_phyclk)) {
+		SET_BIT(SYSCFG->ETH1CR, SYSCFG_ETH1CR_ETH1_REF_CLK_SEL);
+	}
 #endif
 
 	hal_ret = HAL_ETH_Init(heth);
