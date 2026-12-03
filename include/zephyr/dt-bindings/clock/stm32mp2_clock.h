@@ -78,6 +78,8 @@
 /* FDCAN Peripheral */
 #define STM32_CLOCK_PERIPH_FDCAN	0x7E0
 
+#define STM32_CLOCK_PERIPH_ETH1		0x7F0
+
 /* Watchdog Peripheral */
 #define STM32_CLOCK_PERIPH_IWDG4	0x894
 #define STM32_CLOCK_PERIPH_WWDG1	0x89C

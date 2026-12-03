@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Mario Paja
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  STM32MP2 Ethernet (Synopsys GMAC 5.20)
+
+  DMA descriptors and buffers are placed in the nocache section.
+
+compatible: "st,stm32mp2-ethernet"
+
+include: "st,stm32-ethernet.yaml"
+
+properties:
+  st,ext-phyclk:
+    type: boolean
+    description:
+      In RMII mode, take the 50 MHz reference clock from the RCC instead of the
+      ETH_REF_CLK pin (the RCC clock is also output to the PHY).
