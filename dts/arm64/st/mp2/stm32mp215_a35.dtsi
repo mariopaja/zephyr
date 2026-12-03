@@ -94,6 +94,28 @@
 			status = "disabled";
 		};
 
+		ethernet1: ethernet@482c0000 {
+			compatible = "st,stm32mp2-ethernet", "st,stm32h7-ethernet",
+				     "st,stm32-ethernet";
+			reg = <0x482c0000 0x4000>;
+			interrupts = <GIC_SPI 117 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clock-names = "stm-eth", "mac-clk-tx", "mac-clk-rx", "eth-ck", "eth-stp";
+			clocks = <&rcc STM32_CLOCK(ETH1, 1)>,
+				 <&rcc STM32_CLOCK(ETH1, 8)>,
+				 <&rcc STM32_CLOCK(ETH1, 10)>,
+				 <&rcc STM32_CLOCK(ETH1, 5)>,
+				 <&rcc STM32_CLOCK(ETH1, 4)>;
+			resets = <&rctl STM32_RESET(ETH1, STM32_RST)>;
+			status = "disabled";
+
+			mdio1: mdio {
+				compatible = "snps,dwmac-mdio";
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+		};
+
 		rcc: rcc@44200000 {
 			compatible = "st,stm32mp2-rcc";
 			reg = <0x44200000 DT_SIZE_K(64)>;

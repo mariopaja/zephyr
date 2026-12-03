@@ -36,6 +36,17 @@
 #define _VAL2FLD(field, value) (((uint32_t)(value) << field ## _Pos) & field ## _Msk)
 #define _FLD2VAL(field, value) (((uint32_t)(value) & field ## _Msk) >> field ## _Pos)
 
+/* AArch32 CPSR.I is bit 7, as is DAIF.I on AArch64: HAL checks (cpsr & 0x80) */
+static inline uint32_t __get_CPSR(void)
+{
+	uint64_t daif;
+
+	__asm__ volatile("mrs %0, daif" : "=r"(daif));
+	return (uint32_t)daif;
+}
+#define __disable_irq() __asm__ volatile("msr daifset, #2" ::: "memory")
+#define __enable_irq()  __asm__ volatile("msr daifclr, #2" ::: "memory")
+
 #define __CLZ(x) ((uint8_t)((x) == 0U ? 32U : __builtin_clz(x)))
 
 static inline uint32_t __RBIT(uint32_t v)
