@@ -1,0 +1,11 @@
+# Copyright (c) 2026 morp.ing
+# Copyright (c) 2026 Mario Paja
+# SPDX-License-Identifier: Apache-2.0
+
+CONFIG_XIP=n
+# Entered by TF-A BL31 as BL33, in the non-secure world
+CONFIG_ARMV8_A_NS=y
+CONFIG_GPIO=y
+CONFIG_SERIAL=y
+CONFIG_CONSOLE=y
+CONFIG_UART_CONSOLE=y

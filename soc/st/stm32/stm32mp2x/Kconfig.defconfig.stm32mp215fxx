@@ -9,3 +9,18 @@ config NUM_IRQS
 	default 311
 
 endif # SOC_STM32MP215FXX_M33
+
+if SOC_STM32MP215FXX_A35
+
+# 32 SGI/PPI + 384 SPI (IRQ_GIC_LINE_COUNT in the Cube header)
+config NUM_IRQS
+	default 416
+
+# STGEN as set up by TF-A (CNTFRQ_EL0 = 64 MHz, checked on HW)
+config SYS_CLOCK_HW_CYCLES_PER_SEC
+	default 64000000
+
+configdefault CACHE_MANAGEMENT
+	default y
+
+endif # SOC_STM32MP215FXX_A35
