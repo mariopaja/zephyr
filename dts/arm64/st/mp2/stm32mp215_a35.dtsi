@@ -95,6 +95,16 @@
 			status = "disabled";
 		};
 
+		mailbox: ipcc1@40490000 {
+			compatible = "st,stm32-ipcc-mailbox";
+			reg = <0x40490000 0x400>;
+			clocks = <&rcc STM32_CLOCK(IPCC1, 1)>;
+			interrupts = <GIC_SPI 152 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+				     <GIC_SPI 153 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			interrupt-names = "rxo", "txf";
+			status = "disabled";
+		};
+
 		ethernet1: ethernet@482c0000 {
 			compatible = "st,stm32mp2-ethernet", "st,stm32h7-ethernet",
 				     "st,stm32-ethernet";

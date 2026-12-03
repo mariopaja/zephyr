@@ -188,6 +188,7 @@
 		mailbox: ipcc1@40490000 {
 			compatible = "st,stm32-ipcc-mailbox";
 			reg = <0x40490000 0x400>;
+			clocks = <&rcc STM32_CLOCK(IPCC1, 1)>;
 			status = "disabled";
 		};
 
