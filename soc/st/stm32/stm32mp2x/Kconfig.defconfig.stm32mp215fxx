@@ -23,4 +23,8 @@ config SYS_CLOCK_HW_CYCLES_PER_SEC
 configdefault CACHE_MANAGEMENT
 	default y
 
+# The Cortex-A35 is processor 1 of the IPCC (the Cortex-M33 is processor 2)
+configdefault IPM_STM32_IPCC_PROCID
+	default 1
+
 endif # SOC_STM32MP215FXX_A35

@@ -42,6 +42,8 @@
 #define STM32_CLOCK_PERIPH_GPIOZ	0x558
 
 /* Timer Peripheral */
+#define STM32_CLOCK_PERIPH_IPCC1	0x570
+
 #define STM32_CLOCK_PERIPH_TIM12	0x728
 
 /* SPI Peripheral */
