@@ -1083,7 +1083,9 @@ static void spi_stm32_iodev_msg_start(const struct device *dev, struct spi_confi
 		tx_cfg->dest_data_size   = tx_cfg->dest_burst_length   = dfs;
 
 		spi_dma_enable_requests(spi);
+#if !DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7_spi)
 		spi_stm32_cs_control(dev, true);
+#endif /* !st_stm32h7_spi */
 
 		data->status_flags = 0;
 		data->tx_len = data->ctx.tx_len;
@@ -1108,6 +1110,8 @@ static void spi_stm32_iodev_msg_start(const struct device *dev, struct spi_confi
 
 		LL_SPI_Enable(spi);
 #if DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7_spi)
+		/* SCK and MOSI are driven only from here on, see transceive_dma() */
+		spi_stm32_cs_control(dev, true);
 		if (SPI_OP_MODE_GET(config->operation) == SPI_OP_MODE_CONTROLLER) {
 			LL_SPI_StartMasterTransfer(spi);
 		}
@@ -2245,7 +2249,18 @@ static int transceive_dma(const struct device *dev,
 
 	/* Set request before enabling (otherwise SPI CFG1 reg may be write protected) */
 	spi_dma_enable_requests(spi);
-	spi_stm32_cs_control(dev, true);
+
+	/*
+	 * Without st,gpio-control, this SPI does not drive SCK and MOSI while SPE
+	 * is clear. As SPE is set only once the DMA is armed, assert CS after it,
+	 * so that the target never sees undriven lines while it is selected. The
+	 * clock does not run before CSTART.
+	 */
+	bool cs_after_spe = DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7_spi) && !LL_SPI_IsEnabled(spi);
+
+	if (!cs_after_spe) {
+		spi_stm32_cs_control(dev, true);
+	}
 
 	do {
 		data->status_flags = 0;
@@ -2273,6 +2288,10 @@ static int transceive_dma(const struct device *dev,
 		 */
 		if (!LL_SPI_IsEnabled(spi)) {
 			LL_SPI_Enable(spi);
+			if (cs_after_spe) {
+				spi_stm32_cs_control(dev, true);
+				cs_after_spe = false;
+			}
 #if DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7_spi)
 			if (SPI_OP_MODE_GET(config->operation) == SPI_OP_MODE_CONTROLLER) {
 				LL_SPI_StartMasterTransfer(spi);
