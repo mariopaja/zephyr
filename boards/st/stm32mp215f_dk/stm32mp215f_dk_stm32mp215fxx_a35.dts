@@ -7,6 +7,7 @@
 /dts-v1/;
 #include <st/mp2/stm32mp215_a35.dtsi>
 #include <st/mp2/stm32mp215fanx-pinctrl.dtsi>
+#include "stm32mp215f_dk-common.dtsi"
 
 / {
 	compatible = "st,stm32mp215f-dk", "st,stm32mp215";
@@ -24,18 +25,16 @@
 		reg = <0x84000000 DT_SIZE_M(32)>;
 	};
 
-	leds {
-		compatible = "gpio-leds";
-
-		orange_led_3: led_3 {
-			gpios = <&gpioh 12 GPIO_ACTIVE_HIGH>;
-			label = "LD3";
-		};
-	};
-
+	/* LD3 and USER2 are the M33's: each core its own LED and button */
 	aliases {
-		led0 = &orange_led_3;
+		led0 = &green_led_4;
+		sw0 = &button_user1;
 	};
+};
+
+/* USER2 belongs to the M33 */
+&button_user2 {
+	status = "disabled";
 };
 
 /* Same console as TF-A (stm32mp215f-dk.dts, usart2_pins_a) */

@@ -7,7 +7,7 @@
 /dts-v1/;
 #include <st/mp2/stm32mp215_m33.dtsi>
 #include <st/mp2/stm32mp215fanx-pinctrl.dtsi>
-#include <zephyr/dt-bindings/input/input-event-codes.h>
+#include "stm32mp215f_dk-common.dtsi"
 
 / {
 	compatible = "st,stm32mp215f-dk", "st,stm32mp215";
@@ -20,29 +20,15 @@
 		zephyr,sram = &ddr_sys;
 	};
 
-	leds {
-		compatible = "gpio-leds";
-
-		orange_led_3: led_3 {
-			gpios = <&gpioh 12 GPIO_ACTIVE_HIGH>;
-			label = "LD3";
-		};
-	};
-
-	gpio_keys {
-		compatible = "gpio-keys";
-
-		button_user2: button2 {
-			label = "User 2";
-			gpios = <&gpiof 7 GPIO_ACTIVE_LOW>;
-			zephyr,code = <INPUT_KEY_0>;
-		};
-	};
-
 	aliases {
 		led0 = &orange_led_3;
 		sw0 = &button_user2;
 	};
+};
+
+/* USER1 belongs to the A35 */
+&button_user1 {
+	status = "disabled";
 };
 
 &clk_hsi {
