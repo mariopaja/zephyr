@@ -16,9 +16,10 @@ if SOC_STM32MP215FXX_A35
 config NUM_IRQS
 	default 416
 
-# STGEN as set up by TF-A (CNTFRQ_EL0 = 64 MHz, checked on HW)
+# Only the value before the timer driver reads CNTFRQ_EL0: TF-A clocks STGEN
+# from the 40 MHz HSE (older TF-A left it on the 64 MHz HSI RC oscillator)
 config SYS_CLOCK_HW_CYCLES_PER_SEC
-	default 64000000
+	default 40000000
 
 configdefault CACHE_MANAGEMENT
 	default y
