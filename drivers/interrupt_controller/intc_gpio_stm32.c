@@ -327,7 +327,7 @@ void stm32_exti_set_line_src_port(gpio_pin_t line, uint32_t port)
 #elif DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7rs_exti) || defined(CONFIG_SOC_SERIES_STM32H7PX)
 	LL_SBS_SetEXTISource(port, ll_line);
 #elif defined(CONFIG_SOC_SERIES_STM32MP2X)
-	LL_EXTI_SetEXTISource(EXTI2, port, ll_line);
+	LL_EXTI_SetEXTISource(EXTI_LL_INST port, ll_line);
 #else
 	LL_SYSCFG_SetEXTISource(port, ll_line);
 #endif
@@ -346,7 +346,7 @@ uint32_t stm32_exti_get_line_src_port(gpio_pin_t line)
 #elif DT_HAS_COMPAT_STATUS_OKAY(st_stm32h7rs_exti) || defined(CONFIG_SOC_SERIES_STM32H7PX)
 	port = LL_SBS_GetEXTISource(ll_line);
 #elif defined(CONFIG_SOC_SERIES_STM32MP2X)
-	port = LL_EXTI_GetEXTISource(EXTI2, ll_line);
+	port = LL_EXTI_GetEXTISource(EXTI_LL_INST ll_line);
 #else
 	port = LL_SYSCFG_GetEXTISource(ll_line);
 #endif
