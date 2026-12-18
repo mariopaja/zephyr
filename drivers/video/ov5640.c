@@ -718,6 +718,13 @@ static int ov5640_set_frmival(const struct device *dev, struct video_frmival *fr
 		}
 	}
 
+	/* The frmrate_config tables are not in ov5640_frame_rates order */
+	for (ind = 0; ind < ARRAY_SIZE(ov5640_frame_rates); ind++) {
+		if (drv_data->cur_mode->frmrate_config[ind].frmrate == best_match) {
+			break;
+		}
+	}
+
 	struct video_reg16 frmrate_params[] = {
 		{SC_PLL_CTRL1_REG, drv_data->cur_mode->frmrate_config[ind].pllCtrl1},
 		{SC_PLL_CTRL2_REG, drv_data->cur_mode->frmrate_config[ind].pllCtrl2},
